@@ -242,6 +242,7 @@ const DB_NAME = "GrandTreeDB_v17_Clean";
                 
                 const ps=await loadPhotosFromDB(); 
                 if(ps?.length>0){ photoMeshGroup.clear(); particleSystem=particleSystem.filter(p=>p.type!=='PHOTO'); ps.forEach(i=>createPhotoTexture(i.data, i.id)); } 
+                await loadPublicPhotos();
                 
                 const ms=await loadMusicFromDB(); 
                 if(ms){ bgmAudio.src=URL.createObjectURL(ms); if(EXPORTED_DATA) { document.body.addEventListener('click', () => { if(!isMusicPlaying) toggleMusicPlay(); }, { once: true }); } updatePlayBtnUI(false); } 
@@ -449,6 +450,40 @@ window.addEventListener('keydown', (e) => {
             const aspect=imgObj.width/imgObj.height; let w=1.2,h=1.2; if(aspect>1)h=w/aspect; else w=h*aspect;
             const fg=new THREE.BoxGeometry(w+0.2,h+0.2,0.05); const fm=new THREE.MeshStandardMaterial({color:0xbfa06a,metalness:0.35,roughness:0.6,envMapIntensity:0.35,toneMapped:true}); const f=new THREE.Mesh(fg,fm); const pg=new THREE.PlaneGeometry(w,h); const pm=new THREE.MeshBasicMaterial({map:t,toneMapped:false}); pm.color.setRGB(0.85,0.85,0.85); const p=new THREE.Mesh(pg,pm); p.position.z=0.04; const g=new THREE.Group(); g.add(f); g.add(p); const s=0.8; g.scale.set(s,s,s); photoMeshGroup.add(g); const pt=new Particle(g,'PHOTO',false); pt.photoId=id; pt.texture=t; particleSystem.push(pt);
         }
+        async function loadPublicPhotos(){
+            try{
+                const res=await fetch('./photos.json?v='+Date.now(),{cache:'no-store'});
+                if(!res.ok) return;
+                const data=await res.json();
+                const list=Array.isArray(data)?data:(Array.isArray(data.photos)?data.photos:[]);
+                list.forEach((item,idx)=>{
+                    const src=typeof item==='string'?item:(item&&(item.data||item.url));
+                    if(!src) return;
+                    const id=(item&&typeof item==='object'&&item.id)||('public-'+(idx+1));
+                    createPhotoTexture(src,id);
+                });
+            }catch(e){console.warn('public photos load failed',e);}
+        }
+        window.exportPublicPhotos=async()=>{
+            const ps=await loadPhotosFromDB();
+            const list=(ps||[]).filter(p=>p&&p.data).map((p,i)=>({id:'public-'+(i+1),data:p.data}));
+            if(!list.length){alert('当前浏览器没有已上传的照片');return;}
+            const blob=new Blob([JSON.stringify(list)],{type:'application/json'});
+            const a=document.createElement('a');
+            const url=URL.createObjectURL(blob);
+            a.href=url;a.download='photos.json';document.body.appendChild(a);a.click();a.remove();
+            setTimeout(()=>URL.revokeObjectURL(url),1500);
+        };
+        (function addPublicPhotoButton(){
+            const panel=document.querySelector('.bottom-left-panel');
+            if(!panel||document.getElementById('export-public-photos-btn')) return;
+            const btn=document.createElement('button');
+            btn.id='export-public-photos-btn';btn.className='elegant-btn';btn.type='button';
+            btn.textContent='⇩ 导出公开照片';
+            btn.addEventListener('click',()=>window.exportPublicPhotos());
+            const anchor=document.getElementById('music-upload-label');
+            panel.insertBefore(btn,anchor||null);
+        })();
         window.applyParticleSettings=()=>{const ph=particleSystem.filter(p=>p.type==='PHOTO');const tr=[];mainGroup.children.forEach(c=>{if(c!==photoMeshGroup)tr.push(c)});tr.forEach(c=>mainGroup.remove(c));particleSystem=[...ph];CONFIG.particles.count=parseInt(document.getElementById('slider-tree').value);CONFIG.particles.dustCount=parseInt(document.getElementById('slider-dust').value);createParticles();createDust();createSnow();};
 
         // ---------- 摄像头 / 手势：带可见状态与重试 ----------
